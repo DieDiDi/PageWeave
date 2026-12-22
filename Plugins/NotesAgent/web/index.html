@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <title>PageWeave 笔记 Agent</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="workspace">
+    <div class="source-tools">
+      <button id="show-panel" type="button" hidden>打开笔记 Agent</button>
+      <button id="import-notes" type="button" title="添加 Markdown 或 HTML 文件">＋ 添加笔记</button>
+      <button id="add-tabs" type="button" hidden title="选择右侧已打开的文档作为提问资料">引用标签页</button>
+      <span id="source-notice" role="status" hidden></span>
+    </div>
+    <div id="save-warning" role="alert" hidden>
+      <span></span><button type="button">重试保存</button>
+    </div>
+    <section id="agent-panel" aria-label="笔记 Agent"></section>
+  </main>
+  <dialog id="tab-picker" aria-labelledby="tab-heading">
+    <form method="dialog">
+      <strong id="tab-heading">引用已打开的文档</strong>
+      <p>可多选。引用保留添加时的正文，直到手动移除。长文会截取部分内容。</p>
+      <div id="tab-options"></div>
+      <footer><button value="cancel">取消</button><button value="attach" disabled>加入选区</button></footer>
+    </form>
+  </dialog>
+  <dialog id="note-preview">
+    <form method="dialog"><button type="submit">关闭</button></form>
+    <pre id="note-preview-text"></pre>
+  </dialog>
+  <script src="/bundle.js" defer></script>
+</body>
+</html>

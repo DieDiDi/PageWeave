@@ -1,0 +1,12 @@
+{
+  "name": "pageweave",
+  "version": "3.8.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "description": "Local Markdown and HTML editor for macOS",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "test": "make test",
+    "package:mac": "make package-mac"
+  }
+}

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' pageweave:; img-src data: pageweave:; font-src data: pageweave:; media-src data: pageweave:; frame-src 'self' about:; base-uri pageweave:; form-action 'none'">
+<title>PageWeave · HTML</title>
+<style>
+:root { color-scheme: light dark; --line: #81899844; --muted: #75818e; --left: 50%; }
+* { box-sizing: border-box }
+body { margin:0; display:flex; height:100vh; font:13px -apple-system, sans-serif; overflow:hidden }
+section { flex:1; display:flex; flex-direction:column; min-width:0 }
+header { height:34px; flex:none; display:flex; align-items:center; gap:8px; padding:0 12px; background:#8189980b; border-bottom:1px solid var(--line); font-size:12px; font-weight:500 }
+small { color:var(--muted); font-size:11px; margin-left:auto; white-space:nowrap }
+#preview iframe { background:white; width:100%; flex:1; border:0 }
+#divider { width:5px; cursor:col-resize; border-left:1px solid var(--line); margin-right:-4px; z-index:2 }
+#divider:hover { background:#439cda88 }
+body:not(.split) #divider, body.source #preview, body.preview #source { display:none }
+body.split #preview { flex:0 0 var(--left) }
+body.resizing iframe { pointer-events:none }
+#code { flex:1; overflow:hidden }
+.cm-editor { height:100%; font-size:13px }
+.cm-editor.cm-focused { outline:none }
+.cm-editor .cm-scroller { font-family: "SF Mono", Menlo, monospace; line-height:1.6; overflow:auto }
+.cm-editor .cm-content { padding:10px 0 }
+.cm-editor .preview-match { background:#279dea55; box-shadow:inset 0 -2px #279dea; border-radius:2px }
+.cm-editor .cm-line { padding:0 12px }
+@media (prefers-color-scheme: dark) { :root { --muted:#abb4bf } body {background:#25272c} }
+</style></head>
+<body class="preview">
+<section id="preview"><header>网页预览<small title="仅加载本目录中的样式和媒体，页面脚本不会运行">静态预览</small></header>
+<iframe title="HTML 静态预览" sandbox="allow-same-origin"></iframe></section>
+<div id="divider" role="separator" aria-orientation="vertical"></div>
+<section id="source"><header>HTML 源码<small id="status"></small></header><div id="code"></div></section>
+<script>/*BUNDLE*/</script></body></html>
