@@ -279,9 +279,7 @@ module.exports = async (win, ctx, profile) => {
       path.join(profile, 'webdav-modal.png'),
       (await win.webContents.capturePage()).resize({ width: 1200 }).toPNG(),
     );
-    await js('document.querySelector("#modalDialog").close()');
-
-    // Exercise the same IPC and settings path as a manual account sync.
+    // Exercise setup, saved settings and one-click sync through the actual dialog.
     const parent = path.join(profile, 'account-notes');
     const file = path.join(parent, '听课笔记', 'cme295.md');
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -297,8 +295,15 @@ module.exports = async (win, ctx, profile) => {
     };
     const remote = new Map();
     const savedFetch = global.fetch;
+    const chooseParent = uiActions.chooseParent;
+    let requests = 0;
     global.fetch = async (url, init) => {
+      requests++;
       assert.equal(url.origin, 'https://example.test');
+      const login = Buffer.from(init.headers.Authorization.slice(6), 'base64').toString();
+      if (!['test:test', 'second:test'].includes(login)) {
+        return new Response(null, { status: 401 });
+      }
       if (init.method === 'PROPFIND') {
         const xml =
           '<d:multistatus xmlns:d="DAV:"><d:response><d:href>/notes/</d:href>' +
@@ -311,10 +316,98 @@ module.exports = async (win, ctx, profile) => {
       return new Response(null, { status: 201 });
     };
     try {
-      const preview = await uiActions.sync({ mode: 'preview', options });
+      const click = (name) => js(`document.querySelector('#dav${name}').click()`);
+      const fill = (name, value) => js(`document.querySelector('#dav${name}').value = ${JSON.stringify(value)}`);
+      const ready = (label) => wait(`document.querySelector('#davSubmit')?.textContent === ${JSON.stringify(label)}
+        && !document.querySelector('#davSubmit').disabled`);
+      const setup = async () => {
+        await ready('连接并同步');
+        await fill('Address', options.address);
+        await fill('User', options.user);
+        await fill('Password', options.password);
+      };
+      await setup();
+      const fresh = uiActions.defaultDavParent();
+      assert.equal(path.dirname(fresh), profile);
+      await fill('Password', 'wrong');
+      await click('Submit');
+      await wait('document.querySelector(".dav-results.error")?.textContent.includes("401")');
+      assert.equal(fs.existsSync(fresh), false);
+      assert.equal(uiActions.davAccounts().length, 0);
+      await fill('Password', options.password);
+      await click('Submit');
+      await ready('立即同步');
+      const [linked] = uiActions.davAccounts();
+      assert.equal(linked.parent, fresh);
+      assert.ok(linked.auto && linked.saved && linked.bidirectional);
+      assert.ok(!('secret' in linked));
+      assert.ok([...stores.values()].some((st) => st.root === fresh));
+      assert.ok(await js('document.querySelector("#davSetup").hidden && !document.querySelector("#davPassword").value'));
+      const count = requests;
+      await click('Auto');
+      await ready('立即同步');
+      assert.equal(uiActions.davAccounts()[0].auto, false);
+      assert.equal(requests, count, 'changing automatic sync does not start a transfer');
+      const persisted = JSON.parse(fs.readFileSync(path.join(profile, 'windows.json'), 'utf8'));
+      assert.equal(persisted.davAccounts[linked.id].auto, false);
+      assert.ok(persisted.davAccounts[linked.id].secret && !('password' in persisted.davAccounts[linked.id]));
+      await assert.rejects(uiActions.syncDavNow({ id: linked.id, scheduled: true }), /自动同步/);
+      await uiActions.syncDavNow({ id: linked.id });
+      assert.equal(uiActions.davAccounts()[0].auto, false);
+      await click('Auto');
+      await ready('立即同步');
+      assert.equal(uiActions.davAccounts()[0].auto, true);
+      assert.deepEqual(await uiActions.syncDavNow({ id: linked.id, scheduled: true }), []);
+      await click('Cancel');
+      const note = path.join(fresh, '新建目录', '笔记.md');
+      fs.mkdirSync(path.dirname(note));
+      fs.writeFileSync(note, '一键同步');
+      await click('SyncBtn');
+      await wait('!document.querySelector("#davSyncBtn").disabled');
+      assert.equal(remote.get('/notes/新建目录/笔记.md')?.toString(), '一键同步');
+      await click('QuickBtn');
+      await wait('document.querySelector("#modalDialog").open');
+      await ready('立即同步');
+      await pause(200);
+      fs.writeFileSync(path.join(profile, 'webdav-linked.png'), (await win.webContents.capturePage()).toPNG());
+      await js('document.querySelector("#davMore").open = true');
+      await click('Forget');
+      await ready('解除连接');
+      assert.equal(uiActions.davAccounts().length, 1);
+      await click('Submit');
+      await wait('!document.querySelector("#modalDialog").open');
+      assert.equal(uiActions.davAccounts().length, 0);
+      assert.equal(fs.readFileSync(note, 'utf8'), '一键同步');
+      assert.notEqual(uiActions.defaultDavParent(), fresh);
+
+      // Choosing an existing folder must always show a review before uploading.
+      remote.clear();
+      uiActions.chooseParent = () => parent;
+      await click('QuickBtn');
+      await wait('document.querySelector("#modalDialog").open');
+      await setup();
+      await click('Choose');
+      await ready('验证并预览');
+      await click('Remember');
+      assert.equal(await js('document.querySelector("#davAuto").checked'), false);
+      await click('Submit');
+      await ready('确认双向同步');
       assert.equal(remote.size, 0);
-      assert.equal(preview[0].name, '听课笔记');
-      await uiActions.sync({ mode: 'both', options });
+      assert.ok(await js('document.querySelector(".dav-results").textContent.includes("听课笔记/cme295.md")'));
+      await pause(200);
+      fs.writeFileSync(path.join(profile, 'webdav-confirm.png'), (await win.webContents.capturePage()).toPNG());
+      await click('Pull');
+      await ready('预览更改');
+      const [download] = uiActions.davAccounts();
+      assert.equal(remote.size, 0);
+      assert.equal(download.bidirectional, false);
+      assert.throws(() => uiActions.setDavAuto({ id: download.id, enabled: true }), /双向同步/);
+      await assert.rejects(uiActions.syncDavNow({ id: download.id, password: 'test' }), /预览/);
+      await js('document.querySelector("#davPrompt input").value = "test"');
+      await click('Submit');
+      await ready('确认双向同步');
+      await click('Submit');
+      await ready('立即同步');
       assert.equal(remote.get('/notes/听课笔记/cme295.md').toString(), '课程');
       const [account] = uiActions.davAccounts();
       assert.equal(account.parent, parent);
@@ -324,10 +417,37 @@ module.exports = async (win, ctx, profile) => {
         /自动同步/,
       );
       assert.ok(!('secret' in account));
+      await click('Cancel');
       win.webContents.send('pw-open-dav', {});
-      await wait('document.querySelector(".dav-target-row input")?.value === ' + JSON.stringify(parent));
+      await wait('document.querySelector("#modalDialog").open');
+      await wait('document.querySelector("#davParent")?.textContent === ' + JSON.stringify(parent));
+      await js('document.querySelector("#davMore").open = true');
+      await click('Add');
+      await setup();
+      await click('Submit');
+      await wait('document.querySelector(".dav-results.error")?.textContent.includes("已连接")');
+      await fill('User', 'second');
+      await click('Choose');
+      await ready('验证并预览');
+      await click('Submit');
+      await wait('document.querySelector(".dav-results.error")?.textContent.includes("不能重叠")');
+      await click('Cancel');
+      await ready('立即同步');
+      await click('Add');
+      await setup();
+      await fill('User', 'second');
+      await click('Submit');
+      await ready('立即同步');
+      assert.equal(uiActions.davAccounts().length, 2);
+      assert.ok(await js('!document.querySelector("#davPicker").hidden && document.querySelector("#davSyncBtn").hidden'));
+      await fill('Picker', account.id);
+      await js('document.querySelector("#davPicker").dispatchEvent(new Event("change"))');
+      await wait('document.querySelector("#davParent").textContent === ' + JSON.stringify(parent));
+      assert.equal(await js('document.querySelector("#davPassword").value'), '');
+      assert.equal(await js('document.querySelector("#davPrompt").hidden'), false);
       await js('document.querySelector("#modalDialog").close()');
     } finally {
+      uiActions.chooseParent = chooseParent;
       global.fetch = savedFetch;
     }
     fs.writeFileSync(path.join(profile, 'result.txt'), 'PASS');

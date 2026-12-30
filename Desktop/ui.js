@@ -8,6 +8,7 @@ import {
   makeGripSvg,
 } from './category-icons.js';
 import { DocumentPreviewLayout, hitTestDropDestination } from './layout-tree.cjs';
+import { setupDavUI } from './dav-ui.js';
 import './ui.css';
 
 const $ = (sel) => document.querySelector(sel);
@@ -59,8 +60,6 @@ let flatVisibleRows = []; // [{ key, wsKey, kind: 'item'|'cat', id, filePath?, i
 // Drag-to-split board state
 let activePreviewDrag = null; // { file, target }
 let activeBoardResize = null; // { kind: 'cell'|'source', divider?, startPos, startWidth? }
-let davWorking = false;
-let davProgressNode = null;
 
 function isDark() {
   return document.documentElement.classList.contains('dark');
@@ -1605,259 +1604,10 @@ function openCategoryEditorModal({ workspaceKey, category = null, parent = null 
   });
 }
 
-// WebDAV connections are independent of sidebar selection.
-async function openDavModal(accountId) {
-  const accounts = await api('davAccounts');
-  const cfg = accountId === 'new' ? {} : accounts.find((a) => a.id === accountId) || accounts[0] || {};
-  const id = cfg.id || 'new';
-  const d = openModal(560);
-  d.oncancel = (e) => {
-    if (davWorking) e.preventDefault();
-  };
-
-  const title = document.createElement('h2');
-  title.className = 'modal-title';
-  title.textContent = 'WebDAV 账号同步';
-  d.appendChild(title);
-
-  if (accounts.length) {
-    const picker = document.createElement('select');
-    const field = document.createElement('label');
-    field.className = 'modal-field';
-    field.textContent = '同步账号';
-    picker.className = 'text-input';
-    for (const item of accounts) picker.add(new Option(item.user + ' · ' + item.address, item.id));
-    picker.add(new Option('添加账号…', 'new'));
-    picker.value = id;
-    picker.onchange = () => {
-      d.close();
-      openDavModal(picker.value).catch(toast);
-    };
-    field.appendChild(picker);
-    d.appendChild(field);
-  }
-  const scope = document.createElement('p');
-  scope.className = 'modal-hint';
-  scope.textContent = '根目录下的笔记、附件和新增文件夹都会同步，包括未添加到侧栏的文件夹。';
-  d.appendChild(scope);
-
-  const parentInput = document.createElement('input');
-  {
-    const row = document.createElement('div');
-    row.className = 'dav-target-row';
-    parentInput.className = 'text-input';
-    parentInput.readOnly = true;
-    parentInput.placeholder = '请选择本地笔记根目录';
-    parentInput.value = cfg.parent || '';
-    parentInput.title = parentInput.value;
-    const pickBtn = document.createElement('button');
-    pickBtn.className = 'btn';
-    pickBtn.textContent = '选择根目录…';
-    const choose = async () => {
-      try {
-        const dir = await api('chooseParent');
-        if (dir) {
-          parentInput.value = dir;
-          parentInput.title = dir;
-          previewToken = null;
-        }
-      } catch (err) {
-        toast(err);
-      }
-    };
-    parentInput.onclick = choose;
-    pickBtn.onclick = choose;
-    row.append(parentInput, pickBtn);
-    d.appendChild(row);
-  }
-
-  const mkField = (parentEl, lblText, val = '', type = 'text', placeholder = '') => {
-    const lbl = document.createElement('label');
-    lbl.className = 'modal-field';
-    const inp = document.createElement('input');
-    inp.type = type;
-    if (type === 'checkbox') {
-      inp.checked = Boolean(val);
-      lbl.append(inp, ' ' + lblText);
-    } else {
-      inp.value = val;
-      inp.placeholder = placeholder;
-      lbl.append(lblText, inp);
-    }
-    parentEl.appendChild(lbl);
-    return inp;
-  };
-
-  const addrInput = mkField(d, 'HTTPS 服务器地址', cfg.address || '', 'url', 'https://example.com/dav');
-  const credGrid = document.createElement('div');
-  credGrid.className = 'dav-grid';
-  d.appendChild(credGrid);
-  const userInput = mkField(credGrid, '用户名', cfg.user || '');
-  const passInput = mkField(
-    credGrid,
-    '密码',
-    '',
-    'password',
-    cfg.saved ? '已加密保存，留空沿用' : '请输入 WebDAV 密码',
-  );
-  const rememberBox = mkField(d, '在当前 Windows 用户下加密保存密码（safeStorage）', cfg.saved, 'checkbox');
-  const autoBox = mkField(d, '每 10 分钟后台自动双向同步', cfg.auto, 'checkbox');
-  autoBox.onchange = () => {
-    if (autoBox.checked) rememberBox.checked = true;
-  };
-  rememberBox.onchange = () => {
-    if (!rememberBox.checked) autoBox.checked = false;
-  };
-
-  const out = document.createElement('pre');
-  out.className = 'dav-results';
-  out.textContent = cfg.legacy
-    ? '同步范围已扩大到整个根目录。请重新预览并确认双向同步后再启用自动同步。'
-    : cfg.last
-      ? `上次同步：${new Date(cfg.last).toLocaleString()}`
-      : '首次接入请先「测试连接」并「预览」，确认无误后执行「仅下载」或「双向同步」。同步范围包含根目录和所有子目录中支持的文件。';
-  davProgressNode = out;
-  d.appendChild(out);
-
-  const actions = document.createElement('div');
-  actions.className = 'modal-actions';
-  d.appendChild(actions);
-
-  let previewToken = null;
-  const readOpts = () => ({
-    address: addrInput.value.trim(),
-    user: userInput.value.trim(),
-    password: passInput.value,
-    parent: parentInput?.value || '',
-    remember: rememberBox.checked,
-    auto: autoBox.checked,
-  });
-
-  const summarize = (acts, mode) => {
-    const counts = {};
-    for (const [a] of acts) {
-      const k = mode === 'pull' && a.startsWith('上传') ? '跳过' : a;
-      counts[k] = (counts[k] || 0) + 1;
-    }
-    return (
-      Object.entries(counts)
-        .map(([k, v]) => `${k} ${v}`)
-        .join(' · ') || '两端一致'
-    );
-  };
-
-  const executeDav = async (mode) => {
-    const opt = readOpts();
-    if (opt.auto && !opt.remember && mode === 'both') {
-      out.textContent = '自动同步需要勾选加密保存密码。';
-      return;
-    }
-    if (!opt.address || !opt.user) {
-      out.textContent = '请填写 HTTPS 服务器地址和用户名。';
-      return;
-    }
-    if (mode !== 'test' && !opt.parent) {
-      out.textContent = '请先选择本地笔记根目录。';
-      return;
-    }
-    if (['pull', 'both'].includes(mode) && previewToken !== JSON.stringify(opt)) {
-      out.textContent = '请先点「预览」确认本次同步计划。';
-      return;
-    }
-    davWorking = true;
-    d.querySelectorAll('button,input,select').forEach((el) => (el.disabled = true));
-    out.textContent = '正在连接…';
-    try {
-      const res = await api('sync', { mode, options: opt });
-      if (mode === 'test') {
-        previewToken = null;
-        out.textContent = '连接成功 · 远端有 ' + res.length + ' 个目录。点击「预览全部」查看两端的变化。';
-      } else {
-        const rows = res;
-        previewToken = mode === 'preview' ? JSON.stringify(opt) : null;
-        const flat = rows.flatMap((r) => r.actions);
-        if (mode !== 'preview') {
-          if (opt.remember) passInput.value = '';
-          passInput.placeholder = opt.remember ? '已加密保存，留空沿用' : '请输入 WebDAV 密码';
-          if (mode === 'pull') autoBox.checked = false;
-        }
-        out.textContent = `${mode === 'preview' ? '预览计划' : '同步完成'} · ${summarize(flat, mode)}`;
-        for (const r of rows) {
-          const b = document.createElement('b');
-          b.textContent = `${r.name} · ${summarize(r.actions || [], mode)}`;
-          out.appendChild(b);
-          if (r.actions?.length) {
-            const det = document.createElement('details');
-            const sum = document.createElement('summary');
-            sum.textContent = `同步明细（${r.actions.length}）`;
-            det.append(
-              sum,
-              r.actions
-                .map(([a, p]) => `${mode === 'pull' && a.startsWith('上传') ? '跳过' : a}  ${p}`)
-                .join('\n'),
-            );
-            out.appendChild(det);
-          }
-          if (r.id && mode !== 'preview' && r.actions?.some(([a]) => a === '冲突')) {
-            const cBtn = document.createElement('button');
-            cBtn.className = 'btn';
-            cBtn.textContent = '打开冲突副本文件夹';
-            cBtn.onclick = () => api('showConflicts', { id: r.id });
-            out.appendChild(cBtn);
-          }
-        }
-      }
-    } catch (err) {
-      out.textContent = cleanError(err);
-      previewToken = null;
-    } finally {
-      davWorking = false;
-      d.querySelectorAll('button,input,select').forEach((el) => (el.disabled = false));
-    }
-  };
-
-  if (cfg.address) {
-    const forgetBtn = document.createElement('button');
-    forgetBtn.className = 'btn';
-    forgetBtn.textContent = '清除连接';
-    forgetBtn.onclick = async () => {
-      await api('forgetDav', { id });
-      d.close();
-    };
-    actions.appendChild(forgetBtn);
-  }
-  const mkAct = (txt, fn, primary = false) => {
-    const b = document.createElement('button');
-    b.className = 'btn' + (primary ? ' primary' : '');
-    b.textContent = txt;
-    b.onclick = fn;
-    actions.appendChild(b);
-  };
-  mkAct('关闭', () => d.close());
-  mkAct('测试连接', () => executeDav('test'));
-  mkAct('预览全部', () => executeDav('preview'));
-  mkAct('仅下载', () => executeDav('pull'));
-  mkAct('双向同步', () => executeDav('both'), true);
-}
-
-// 10-minute background WebDAV auto-sync timer
-setInterval(async () => {
-  if (davWorking || dialogEl.open || appState?.editor?.dirty) return;
-  try {
-    for (const account of await api('davAccounts')) {
-      if (!account.auto) continue;
-      try {
-        const rows = await api('sync', { mode: 'both', options: { ...account, scheduled: true } });
-        const pending = rows.flatMap((row) => row.actions).filter(([a]) => a === '单侧删除' || a === '冲突');
-        if (pending.length) toast(account.user + ' 有 ' + pending.length + ' 项需要核对，请打开 WebDAV 预览。');
-      } catch (err) {
-        toast(err);
-      }
-    }
-  } catch (err) {
-    toast(err);
-  }
-}, 600_000);
+setupDavUI({
+  api, openModal, toast, cleanError,
+  canAutoSync: () => !dialogEl.open && !appState?.editor?.dirty,
+});
 
 // ---------------- Wire Button Clicks & Keyboard Shortcuts ----------------
 async function createNewDocFlow(isHtml = false) {
@@ -1908,7 +1658,6 @@ function toggleSearchBar(forceOpen = false) {
 $('#wsMenuBtn').onclick = () => api('popupMenu', { kind: 'workspaceMenu' });
 $('#wsAddTopBtn').onclick = () => api('addWorkspace').catch(toast);
 $('#wsAddBottomBtn').onclick = () => api('addWorkspace').catch(toast);
-$('#davQuickBtn').onclick = () => openDavModal().catch(toast);
 $('#searchToggleBtn').onclick = () => toggleSearchBar();
 $('#searchClearBtn').onclick = () => toggleSearchBar(false);
 $('#searchInput').oninput = (e) => {
@@ -1939,7 +1688,6 @@ $('#pluginManageBtn').onclick = () => api('popupMenu', { kind: 'pluginManageMenu
 
 $('#emptyNewBtn').onclick = () => createNewDocFlow(false).catch(toast);
 $('#emptyOpenBtn').onclick = () => api('openOriginalDialog').catch(toast);
-$('#emptyDavBtn').onclick = () => openDavModal().catch(toast);
 
 window.addEventListener(
   'keydown',
@@ -1994,13 +1742,7 @@ function applyFullState(state) {
 
 window.pw.onState(applyFullState);
 window.pw.onToast(toast);
-window.pw.onProgress(({ i, n, rel }) => {
-  if (davProgressNode?.isConnected) {
-    davProgressNode.textContent = `同步进度 ${i} / ${n}  ·  ${rel}`;
-  }
-});
 window.pw.onCategoryEdit((payload) => openCategoryEditorModal(payload));
-window.pw.onOpenDav(() => openDavModal().catch(toast));
 window.pw.onPromptAction(async (payload) => {
   try {
     if (payload.action === 'create') {

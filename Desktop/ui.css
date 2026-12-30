@@ -1131,16 +1131,117 @@ dialog::backdrop {
 }
 
 /* WebDAV Dialog styles */
+.dav-panel .modal-title,
 .dav-target-row {
   display: flex;
   gap: 8px;
   align-items: center;
-  margin-bottom: 12px;
 }
 
-.dav-target-row input {
+.dav-panel .modal-title {
+  margin-bottom: 18px;
+}
+
+.dav-panel [data-icon] {
+  display: inline-flex;
+  color: var(--accent);
+}
+
+.dav-panel :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.dav-panel .modal-field input:read-only {
+  color: var(--muted);
+  background: var(--sidebar-bg);
+}
+
+#davPicker, #davIdentity {
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+
+.dav-location {
+  margin-bottom: 14px;
+  border: 1px solid var(--line);
+  background: var(--sidebar-bg);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+#davParent {
   flex: 1;
-  margin: 0 !important;
+  min-width: 0;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+
+#davParent:empty::before {
+  content: '请选择本地笔记文件夹';
+  color: var(--muted);
+}
+
+#davChoose {
+  padding: 0 10px;
+  height: 26px;
+}
+
+.dav-note {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+  margin-top: 5px;
+}
+
+#davPreferences label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 18px;
+  cursor: pointer;
+}
+
+#davPreferences input {
+  accent-color: var(--accent);
+  margin: 0;
+}
+
+#davMore {
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+  padding-top: 12px;
+}
+
+.dav-panel summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+
+.dav-tools {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 6px;
+  font-size: 12px;
+  gap: 4px;
+}
+
+#davForget, .dav-results.error {
+  color: light-dark(#bc2828, #ff918b);
+}
+
+.dav-panel button.danger {
+  background: #bc2828;
+  border-color: transparent;
+}
+
+#davSyncBtn.syncing svg {
+  color: var(--accent);
+  animation: dav-spin 1.2s linear infinite;
+}
+
+@keyframes dav-spin {
+  to { transform: rotate(360deg); }
 }
 
 .dav-grid {
@@ -1162,9 +1263,7 @@ dialog::backdrop {
   user-select: text;
 }
 
-.dav-results b {
-  display: block;
-  color: var(--accent);
+.dav-results details, .dav-results button {
   margin-top: 5px;
 }
 

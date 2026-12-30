@@ -123,6 +123,9 @@ for (const [key, old] of Object.entries(settings.dav)) {
 }
 for (const account of Object.values(settings.davAccounts)) {
   if (account.parent) selectedParents.add(account.parent);
+  // Before sync modes were recorded, only automatic sync proved that the user
+  // had authorized uploads. Keep that decision when they turn off the timer.
+  account.bidirectional ??= Boolean(account.auto && account.parent && !account.legacy);
 }
 
 // Plugin Panels State
@@ -328,8 +331,12 @@ function referenceTabInAgent(docId) {
 function publicDavAccounts() {
   return Object.entries(settings.davAccounts).map(([id, account]) => {
     const { secret, managed, ...options } = account;
-    return { id, ...options, saved: Boolean(secret) };
+    return { id, ...options, saved: Boolean(secret), bidirectional: canSyncNow(account) };
   });
+}
+
+function canSyncNow(account) {
+  return Boolean(account?.parent && !account.legacy && account.bidirectional);
 }
 
 function includesDirectory(parent, folder) {
@@ -337,40 +344,63 @@ function includesDirectory(parent, folder) {
   return !rel || (!path.isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + path.sep));
 }
 
-async function runAccountSync(mode, options) {
-  const { address, user, parent, remember, auto, scheduled } = options;
-  const id = accountId(address, user);
-  const previous = settings.davAccounts[id];
-  if (scheduled && (!previous?.auto || previous.parent !== parent || mode !== 'both')) {
-    throw Error('自动同步配置已变化');
-  }
-  let password = options.password;
-  if (!password && previous?.secret) {
-    password = safeStorage.decryptString(Buffer.from(previous.secret, 'base64'));
-  }
-  const dav = client({ address, user, password, folder: '' });
-  if (mode === 'test') return dav.test();
+function validateDavRoot(id, parent) {
   if (
-    !selectedParents.has(parent) ||
+    !parent ||
     includesDirectory(parent, profile) ||
     includesDirectory(parent, app.getPath('home')) ||
     parent.split(path.sep).some((name) => name.toLowerCase() === '.mdai')
   ) {
-    throw Error('请选择专用笔记根目录。');
+    throw Error('请选择专用的本地笔记文件夹。');
   }
-  if (!['preview', 'pull', 'both'].includes(mode) || busySync.size) {
-    throw Error('同步方式无效或已有任务运行');
-  }
-  const sameRoot = previous?.parent === parent;
   for (const [otherId, other] of Object.entries(settings.davAccounts)) {
     if (otherId === id || !other.parent || other.legacy) continue;
     if (includesDirectory(parent, other.parent) || includesDirectory(other.parent, parent)) {
       throw Error('不同账号的本地同步根目录不能重叠。');
     }
   }
+}
+
+// Never silently use a pre-existing folder, even after unlinking an account.
+function defaultDavParent() {
+  const base = isSmokeTest ? profile : app.getPath('documents');
+  if (!fs.existsSync(base)) return null;
+  const documents = fs.realpathSync(base);
+  for (let i = 1; i <= 100; i++) {
+    const dir = path.join(documents, i === 1 ? 'PageWeave' : `PageWeave (${i})`);
+    if (fs.lstatSync(dir, { throwIfNoEntry: false })) continue;
+    if (Object.values(settings.davAccounts).some((a) => a.parent && includesDirectory(dir, a.parent))) continue;
+    return dir;
+  }
+  return null;
+}
+
+async function runAccountSync(mode, options, trigger = 'review') {
+  const { address, user, parent, remember, auto } = options;
+  const id = accountId(address, user);
+  const previous = settings.davAccounts[id];
+  const scheduled = trigger === 'timer';
+  if (options.scheduled || (scheduled && !previous?.auto)) throw Error('自动同步配置已变化');
+  if (options.newAccount && previous) throw Error('此账号已连接，请切换到该账号。');
+  let password = options.password;
+  if (!password && previous?.secret) {
+    password = safeStorage.decryptString(Buffer.from(previous.secret, 'base64'));
+  }
+  const dav = client({ address, user, password, folder: '' });
+  if (mode === 'test') return dav.test();
+  if (!selectedParents.has(parent)) throw Error('请选择本地笔记文件夹。');
+  validateDavRoot(id, parent);
+  if (!['preview', 'pull', 'both'].includes(mode) || busySync.size) {
+    throw Error('同步方式无效或已有任务运行');
+  }
+  const sameRoot = previous?.parent === parent;
   const key = id + ':' + hash(parent);
-  const plans = mode === 'preview' ? new Map() : scheduled ? null : syncPreviews.get(key);
-  if (!scheduled && !plans) throw Error('请先预览账号同步范围');
+  const direct = trigger !== 'review';
+  if (direct && (!sameRoot || !canSyncNow(previous) || mode !== 'both')) {
+    throw Error('请先预览并确认双向同步范围。');
+  }
+  const plans = mode === 'preview' ? new Map() : direct ? null : syncPreviews.get(key);
+  if (!direct && !plans) throw Error('请先预览账号同步范围');
   syncPreviews.delete(key);
   let secret = null;
   if (mode !== 'preview' && remember) {
@@ -407,6 +437,11 @@ async function runAccountSync(mode, options) {
     }
 
     const visible = new Set(sameRoot ? previous.managed : []);
+    // An empty library or a server containing only loose notes should be usable
+    // immediately. Respect later removals of this folder from the sidebar.
+    if (!sameRoot && (!rows.length || rows.some((row) => row.root === parent))) {
+      addWorkspaceDir(parent, { restoring: true });
+    }
     for (const row of rows) {
       if (!fs.lstatSync(row.root, { throwIfNoEntry: false })?.isDirectory()) continue;
       if (row.actions.some(([a, p]) => a === '单侧删除' && p === row.name + '/')) continue;
@@ -436,6 +471,7 @@ async function runAccountSync(mode, options) {
       secret,
       last: Date.now(),
       auto: Boolean(secret && auto && mode === 'both'),
+      bidirectional: mode === 'both',
       managed: [...visible],
     };
     persistSettings();
@@ -1746,20 +1782,58 @@ const uiActions = {
 
   // WebDAV IPC actions
   davAccounts: () => publicDavAccounts(),
+  defaultDavParent,
+  async createDavParent(options) {
+    const { parent } = options;
+    await runAccountSync('test', { ...options, newAccount: true });
+    if (!parent || parent !== defaultDavParent()) {
+      throw Error('默认文件夹已变化，请重新打开同步设置或选择其他文件夹。');
+    }
+    validateDavRoot(null, parent);
+    fs.mkdirSync(parent);
+    selectedParents.add(parent);
+    return parent;
+  },
   async chooseParent() {
     const res = await dialog.showOpenDialog(win, {
-      title: '选择本地父文件夹',
+      title: '选择本地笔记文件夹',
       properties: ['openDirectory', 'createDirectory'],
     });
     if (res.canceled || !res.filePaths[0]) return null;
     const parent = fs.realpathSync(res.filePaths[0]);
     if (parent === path.parse(parent).root || [app.getPath('home'), profile].includes(parent)) {
-      throw new Error('请选择专用笔记父文件夹');
+      throw new Error('请选择专用的本地笔记文件夹。');
     }
     selectedParents.add(parent);
     return parent;
   },
   sync: ({ mode, options }) => runAccountSync(mode, options),
+  syncDavNow({ id, password, scheduled }) {
+    const account = settings.davAccounts[id];
+    if (!account) throw Error('此账号已解除连接。');
+    // A one-click sync can only use the scope and preferences stored by the main process.
+    return runAccountSync(
+      'both',
+      { ...account, remember: Boolean(account.secret), password: account.secret || scheduled ? undefined : password },
+      scheduled ? 'timer' : 'manual',
+    );
+  },
+  setDavAuto({ id, enabled }) {
+    if (busySync.has(id)) throw Error('正在同步，请稍后再试。');
+    const account = settings.davAccounts[id];
+    if (!account) throw Error('此账号已解除连接。');
+    if (enabled && (!account.secret || !canSyncNow(account))) {
+      throw Error('请先加密保存密码并确认双向同步。');
+    }
+    const previous = account.auto;
+    account.auto = Boolean(enabled);
+    try {
+      persistSettings();
+    } catch (err) {
+      account.auto = previous;
+      throw err;
+    }
+  },
   forgetDav({ id }) {
     if (busySync.has(id)) throw Error('同步运行中');
     delete settings.davAccounts[id];
@@ -1793,10 +1867,6 @@ const uiActions = {
               click: () => uiActions.focusWorkspace({ key: s.key }),
             },
             { label: '在资源管理器中显示', click: () => shell.openPath(s.root) },
-            {
-              label: 'WebDAV 账号同步…',
-              click: () => win.webContents.send('pw-open-dav', {}),
-            },
             { type: 'separator' },
             { label: '移除工作目录…', click: () => uiActions.removeWorkspace({ key: s.key }) },
           ],
@@ -1847,7 +1917,7 @@ const uiActions = {
         },
         { type: 'separator' },
         {
-          label: 'WebDAV 多目录同步…',
+          label: '同步设置…',
           click: () => win.webContents.send('pw-open-dav', {}),
         },
       ];
@@ -2248,7 +2318,7 @@ const uiActions = {
         { type: 'separator' },
         { label: '打包笔记…', click: () => packageActiveWorkspace().catch(sendToast) },
         {
-          label: 'WebDAV 同步…',
+          label: '同步设置…',
           click: () => win.webContents.send('pw-open-dav', {}),
         },
         { type: 'separator' },

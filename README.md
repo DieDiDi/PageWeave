@@ -6,7 +6,7 @@
 - [macOS 14+ Apple Silicon 版](https://github.com/DieDiDi/PageWeave/releases/download/v3.8.0/PageWeave-macOS-arm64.zip)
 - [发行说明与 SHA-256 校验文件](https://github.com/DieDiDi/PageWeave/releases/tag/v3.8.0)
 
-Windows 版请完整解压后运行 `PageWeave.exe`。WebDAV 按账号同步整个笔记根目录，包括未加入侧栏的新增文件夹。首次同步或升级后，请在「预览全部」中核对上传与下载范围。
+Windows 版请完整解压后运行 `PageWeave.exe`。点击侧栏底部的云朵设置 WebDAV 账号。已有本地笔记时，请选择原来的笔记文件夹并核对同步范围。同步包括该文件夹下未加入侧栏的新增目录。
 
 ## 3.8.0 多文档预览与后台编辑
 

@@ -47,7 +47,8 @@
           <span data-icon="folder-plus"></span>
           <span>添加工作目录…</span>
         </button>
-        <button id="davQuickBtn" class="icon-btn" title="WebDAV 同步…" data-icon="cloud"></button>
+        <button id="davSyncBtn" class="icon-btn" title="立即同步" aria-label="立即同步" data-icon="refresh-cw" hidden></button>
+        <button id="davQuickBtn" class="icon-btn" title="同步设置…" aria-label="同步设置" data-icon="cloud"></button>
       </div>
     </aside>
 
@@ -130,7 +131,7 @@
             <div class="empty-actions">
               <button id="emptyNewBtn" class="btn primary">新建文档…</button>
               <button id="emptyOpenBtn" class="btn">打开文件…</button>
-              <button id="emptyDavBtn" class="btn">WebDAV 同步…</button>
+              <button id="emptyDavBtn" class="btn">同步设置…</button>
             </div>
           </div>
           <div id="previewBoard" class="preview-board" hidden></div>
@@ -154,6 +155,57 @@
       </div>
     </div>
 
+    <template id="davTemplate">
+      <div class="dav-panel">
+        <h2 class="modal-title"><span data-icon="cloud"></span><span id="davTitle">同步设置</span></h2>
+        <select class="text-input" id="davPicker" aria-label="切换账号" hidden></select>
+        <div id="davIdentity" hidden>
+          <strong id="davUserName"></strong>
+          <div class="dav-note" id="davServer"></div>
+        </div>
+        <div id="davSetup">
+          <label class="modal-field">WebDAV 服务器
+            <input id="davAddress" type="url" placeholder="https://example.com/dav" spellcheck="false" />
+          </label>
+          <div class="dav-grid">
+            <label class="modal-field">用户名<input id="davUser" autocomplete="username" spellcheck="false" /></label>
+            <label class="modal-field">密码<input id="davPassword" type="password" autocomplete="current-password" /></label>
+          </div>
+        </div>
+        <div class="dav-location">
+          <div class="dav-target-row">
+            <span data-icon="folder"></span>
+            <span id="davParent" aria-label="本地笔记文件夹"></span>
+            <button class="btn" id="davChoose">更改…</button>
+          </div>
+          <div class="dav-note" id="davScope"></div>
+        </div>
+        <label class="modal-field" id="davPrompt" hidden>密码
+          <input type="password" autocomplete="current-password" placeholder="此账号未保存密码" />
+        </label>
+        <div id="davPreferences">
+          <label id="davAutoLabel"><input id="davAuto" type="checkbox" />自动同步</label>
+          <label id="davRememberLabel"><input id="davRemember" type="checkbox" />在此设备加密保存密码</label>
+          <div class="dav-note" id="davAutoHint"></div>
+        </div>
+        <div id="davLast" class="dav-note"></div>
+        <details id="davMore" hidden>
+          <summary>更多选项</summary>
+          <div class="dav-tools">
+            <button id="davReview">预览更改…</button>
+            <button id="davEdit">连接设置…</button>
+            <button id="davAdd">添加账号…</button>
+            <button id="davForget">解除连接…</button>
+          </div>
+        </details>
+        <div class="dav-results" role="status" hidden></div>
+        <div class="modal-actions">
+          <button class="btn" id="davCancel">关闭</button>
+          <button class="btn" id="davPull" hidden>仅下载</button>
+          <button class="btn primary" id="davSubmit">连接并同步</button>
+        </div>
+      </div>
+    </template>
     <dialog id="modalDialog"></dialog>
     <div id="toast" class="toast" hidden></div>
   </body>
