@@ -3,10 +3,36 @@
   "version": "3.8.0",
   "private": true,
   "license": "AGPL-3.0-or-later",
-  "description": "Local Markdown and HTML editor for macOS",
-  "engines": { "node": ">=24" },
+  "description": "PageWeave Markdown and HTML editor for macOS and Windows",
+  "main": "Desktop/main.cjs",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
+    "start": "npm run build:win && electron .",
+    "build:win": "node Desktop/build.cjs",
+    "package:win": "node Desktop/build.cjs --package",
+    "test:win": "node --test Desktop/*.test.cjs",
     "test": "make test",
     "package:mac": "make package-mac"
+  },
+  "devDependencies": {
+    "@agentclientprotocol/codex-acp": "2.9.0",
+    "@codemirror/lang-html": "^6.4.12",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.5",
+    "codemirror": "^6.0.2",
+    "dompurify": "^3.5.2",
+    "electron": "^45.8.2",
+    "esbuild": "^0.28.2",
+    "highlight.js": "^11.13.0",
+    "katex": "^0.19.4",
+    "lucide": "^1.96.0",
+    "marked": "^18.4.5",
+    "png-to-ico": "^3.0.2",
+    "prettier": "^3.10.3",
+    "rcedit": "^5.0.2",
+    "saxes": "^6.0.0"
   }
 }

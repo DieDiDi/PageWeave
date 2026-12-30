@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -54,7 +55,18 @@ test('migrate once with intact settings, metadata and order, skip corrupt record
   assert.equal(before.events[1].status, 'done');
   assert.deepEqual(replay(before.events), replay(events.map(historyEvent)));
   assert.ok(JSON.stringify(before.events).length < 1_000);
-  assert.equal(statSync(join(f.dir, 'panel-storage.sqlite')).mode & 0o777, 0o600);
+  const database = join(f.dir, 'panel-storage.sqlite');
+  if (process.platform === 'win32') {
+    // Windows exposes a synthetic mode. Compare the inherited ACL with the original private file.
+    const acl = file => execFileSync('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-Command', '[IO.File]::GetAccessControl($env:PW_TEST_FILE).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)',
+    ], { env: { ...process.env, PW_TEST_FILE: file }, encoding: 'utf8', windowsHide: true }).trim();
+    const original = acl(f.path);
+    assert.ok(original.includes('D:'));
+    assert.equal(acl(database), original);
+  } else {
+    assert.equal(statSync(database).mode & 0o777, 0o600);
+  }
   assert.equal(readFileSync(f.path, 'utf8'), JSON.stringify(old));
   const next = f.reopen();
   assert.deepEqual(next.history({op:'load', id:session.id}), before);

@@ -1,5 +1,6 @@
 .build/
 /build/
+Desktop/generated/
 node_modules/
 .DS_Store
 .env

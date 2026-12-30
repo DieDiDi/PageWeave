@@ -1,6 +1,12 @@
-# PageWeave 3.8.0 · macOS
+# PageWeave 3.8.0 · macOS 与 Windows
 
-本地 Markdown 与 HTML 编辑器。应用使用独立的名称、图标和数据目录。需要 macOS 14 或更高版本。
+本地 Markdown 与 HTML 编辑器，支持多文档分屏预览和源码编辑。
+
+- [Windows x64 便携版](https://github.com/DieDiDi/PageWeave/releases/download/v3.8.0/PageWeave-Windows-x64.zip) · [Windows 使用与构建说明](README-Windows.md)
+- [macOS 14+ Apple Silicon 版](https://github.com/DieDiDi/PageWeave/releases/download/v3.8.0/PageWeave-macOS-arm64.zip)
+- [发行说明与 SHA-256 校验文件](https://github.com/DieDiDi/PageWeave/releases/tag/v3.8.0)
+
+Windows 版请完整解压后运行 `PageWeave.exe`。WebDAV 按账号同步整个笔记根目录，包括未加入侧栏的新增文件夹。首次同步或升级后，请在「预览全部」中核对上传与下载范围。
 
 ## 3.8.0 多文档预览与后台编辑
 
@@ -96,7 +102,7 @@ HTML 编辑器读取 UTF-8，保存时保留 BOM 和常见换行风格。预览�
 - 使用本机已登录且支持编辑工具的 CLI。使用 Codex 时按原版方式安装或检测 ACP 桥接。详见[插件说明](Plugins/NotesAgent/README.md)。发送请求会把附带的文档内容交给所选 Agent。
 - 数据目录为 `~/Library/Application Support/com.vibecoding.projectmanage.PageWeave/`。手动打开已有工作目录时仍会使用其中的 `.mdai` 索引及原有文档。
 
-## 从源码构建
+## 从源码构建 macOS 版
 
 使用 Node.js 24 或更新版本、Xcode 或 Command Line Tools，以及与本机架构匹配的 Yank Note 3.93.1。可用环境变量 `YANK_NOTE_RUNTIME` 指定其应用路径。
 

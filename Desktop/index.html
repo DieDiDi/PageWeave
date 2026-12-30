@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src data: 'self';"
+    />
+    <title>PageWeave</title>
+    <link rel="stylesheet" href="generated/ui.css" />
+    <script defer src="generated/ui.js"></script>
+  </head>
+  <body>
+    <aside id="sidebar">
+      <div class="sb-top">
+        <button id="wsMenuBtn" class="ws-pill" title="添加或管理工作目录">
+          <span data-icon="folder"></span>
+          <span id="wsMenuLabel">工作目录</span>
+          <span class="chevron-mini" data-icon="chevron-down"></span>
+        </button>
+        <div class="spacer"></div>
+        <button id="wsAddTopBtn" class="icon-btn" title="添加工作目录…" data-icon="folder-plus"></button>
+      </div>
+      <div class="sb-divider"></div>
+      <div class="sb-tools">
+        <button id="lockLevelBtn" class="lock-toggle" title="锁定后，拖动分类只会调整同级顺序">
+          <span id="lockLevelIcon"></span>
+          <span>锁定层级</span>
+        </button>
+        <div class="spacer"></div>
+        <button id="searchToggleBtn" class="icon-btn" title="筛选文件与分类 (Ctrl+K)" data-icon="search"></button>
+        <button id="newMdBtn" class="icon-btn" title="新建 Markdown (Ctrl+N)" data-icon="file-plus"></button>
+        <button id="refreshWsBtn" class="icon-btn" title="刷新工作目录" data-icon="refresh-cw"></button>
+        <button id="plusMenuBtn" class="icon-btn" title="打开原文件、导入副本或新建分类" data-icon="plus"></button>
+      </div>
+      <div id="searchBar" class="sb-search" hidden>
+        <span data-icon="search"></span>
+        <input id="searchInput" type="text" placeholder="筛选侧栏文档或分类…" />
+        <button id="searchClearBtn" class="icon-btn mini" title="清除筛选" data-icon="x"></button>
+      </div>
+      <div id="treeViewport" class="sb-tree-wrap">
+        <div id="tree" class="sb-tree"></div>
+        <div id="marquee" class="marquee-box" hidden></div>
+      </div>
+      <div class="sb-footer">
+        <button id="wsAddBottomBtn" class="sb-add-ws" title="可多选。笔记 Agent 自动获得所添加目录和子目录的文件读写权限。">
+          <span data-icon="folder-plus"></span>
+          <span>添加工作目录…</span>
+        </button>
+        <button id="davQuickBtn" class="icon-btn" title="WebDAV 同步…" data-icon="cloud"></button>
+      </div>
+    </aside>
+
+    <div id="sidebarSplitter" class="v-splitter" title="拖动调整侧栏宽度，双击恢复"></div>
+
+    <div id="workspaceShell" class="ws-shell">
+      <header id="toolbar" class="ws-toolbar">
+        <button id="toggleSidebarBtn" class="icon-btn" title="切换文件侧栏 (Ctrl+Shift+L)" data-icon="panel-left"></button>
+
+        <div id="tabStripWrap" class="tab-strip-wrap">
+          <button id="tabLeftBtn" class="tab-arrow" title="向左滚动标签" hidden data-icon="chevron-left"></button>
+          <div id="tabStrip" class="tab-strip"></div>
+          <button id="tabRightBtn" class="tab-arrow" title="向右滚动标签" hidden data-icon="chevron-right"></button>
+        </div>
+
+        <div id="previewLayoutTools" class="toolbar-cluster" hidden>
+          <div id="presetGroup" class="preset-group">
+            <button data-preset="two" title="双栏并排"></button>
+            <button data-preset="three" title="三栏并排"></button>
+            <button data-preset="grid" title="四宫格 · 2 × 2"></button>
+            <button data-preset="wide" title="主文在右，参考资料上下排列"></button>
+          </div>
+          <button id="addPreviewBtn" class="icon-btn" title="增加预览窗口，也可拖入顶部标签" data-icon="plus"></button>
+          <div class="toolbar-vdiv"></div>
+        </div>
+
+        <div id="modeTools" class="toolbar-cluster" hidden>
+          <div id="viewModePicker" class="seg-picker">
+            <button data-source="0">预览</button>
+            <button data-source="1">源码</button>
+          </div>
+          <button id="editModeBtn" class="tool-pill" title="在预览右侧显示当前文档的源码">
+            <span id="editModeIcon"></span>
+            <span id="editModeLabel">编辑模式</span>
+          </button>
+          <div class="toolbar-vdiv"></div>
+        </div>
+
+        <button id="openOriginalBtn" class="icon-btn" title="打开原文件并保留侧栏入口 (Ctrl+O)" data-icon="folder"></button>
+
+        <div id="htmlTools" class="toolbar-cluster" hidden>
+          <button id="reloadHtmlBtn" class="icon-btn" title="从磁盘重新载入" data-icon="refresh-cw"></button>
+          <button id="saveHtmlBtn" class="tool-pill" title="保存 (Ctrl+S)">
+            <span data-icon="download"></span>
+            <span id="saveHtmlLabel">已保存</span>
+          </button>
+        </div>
+
+        <div id="mdTools" class="toolbar-cluster">
+          <button id="extMarketBtn" class="icon-btn" title="打开 Yank Note 扩展市场" data-icon="puzzle"></button>
+        </div>
+
+        <button id="settingsMenuBtn" class="icon-btn" title="笔记设置、打包与外观" data-icon="settings"></button>
+      </header>
+
+      <div class="ws-body">
+        <nav id="pluginRail" class="plugin-rail" aria-label="笔记插件栏">
+          <div id="pluginRailList" class="plugin-rail-list"></div>
+          <button id="pluginManageBtn" class="rail-btn bottom" title="管理笔记插件" data-icon="puzzle"></button>
+        </nav>
+
+        <section id="leftPluginPane" class="plugin-pane" hidden>
+          <div class="plugin-header">
+            <span id="leftPluginIcon" class="plugin-title-icon"></span>
+            <span id="leftPluginTitle" class="plugin-title-text"></span>
+            <div class="spacer"></div>
+            <button id="leftPluginReload" class="icon-btn mini" title="重载插件" data-icon="refresh-cw"></button>
+            <button id="leftPluginReveal" class="icon-btn mini" title="在资源管理器中显示插件目录" data-icon="folder"></button>
+            <button id="leftPluginClose" class="icon-btn mini" title="收起插件侧栏" data-icon="x"></button>
+          </div>
+          <div id="leftPluginBody" class="plugin-body"></div>
+        </section>
+        <div id="leftPluginSplitter" class="v-splitter" hidden></div>
+
+        <main id="boardArea" class="board-area">
+          <div id="emptyState" class="empty-unavailable">
+            <div class="empty-symbol" data-icon="code-xml"></div>
+            <h2>PageWeave</h2>
+            <p>打开 Markdown 或 HTML 文档，使用笔记 Agent 编辑。</p>
+            <div class="empty-actions">
+              <button id="emptyNewBtn" class="btn primary">新建文档…</button>
+              <button id="emptyOpenBtn" class="btn">打开文件…</button>
+              <button id="emptyDavBtn" class="btn">WebDAV 同步…</button>
+            </div>
+          </div>
+          <div id="previewBoard" class="preview-board" hidden></div>
+          <div id="dropOverlay" class="drop-target-overlay" hidden>
+            <span id="dropOverlayLabel" class="drop-target-pill"></span>
+          </div>
+        </main>
+
+        <div id="rightPluginSplitter" class="v-splitter" hidden></div>
+        <section id="rightPluginPane" class="plugin-pane" hidden>
+          <div class="plugin-header">
+            <span id="rightPluginIcon" class="plugin-title-icon"></span>
+            <span id="rightPluginTitle" class="plugin-title-text"></span>
+            <div class="spacer"></div>
+            <button id="rightPluginReload" class="icon-btn mini" title="重载插件" data-icon="refresh-cw"></button>
+            <button id="rightPluginReveal" class="icon-btn mini" title="在资源管理器中显示插件目录" data-icon="folder"></button>
+            <button id="rightPluginClose" class="icon-btn mini" title="收起插件侧栏" data-icon="x"></button>
+          </div>
+          <div id="rightPluginBody" class="plugin-body"></div>
+        </section>
+      </div>
+    </div>
+
+    <dialog id="modalDialog"></dialog>
+    <div id="toast" class="toast" hidden></div>
+  </body>
+</html>
